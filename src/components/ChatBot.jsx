@@ -1,296 +1,240 @@
-import { useState, useRef, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, MessageCircle, RotateCcw, X } from 'lucide-react';
+import ChatMessage from './ChatMessage.jsx';
 
-// ─── RAG Chat API call → /api/chat (serverless) ──────────────────────────
-// The server handles: Jina embedding → Supabase vector search → Groq LLM
-// ─── RAG Chat API call → /api/chat (serverless) ──────────────────────────
-// The server handles: Jina embedding → Supabase vector search → Groq LLM
-const callChatAPI = async (messages) => {
-  const lastMsg = messages[messages.length - 1]?.content;
-  console.log('%c🤖 [AI ChatBot] Sending query to backend:', 'color: #3b82f6; font-weight: bold; font-size: 12px;', lastMsg);
+const suggestions = [
+  { title: 'RouteProof benchmark', prompt: 'How did RouteProof reduce estimated inference cost?' },
+  { title: 'Projects and skills', prompt: 'What are Sumanth’s main projects and technical skills?' },
+  { title: 'Internship availability', prompt: 'What internships is Sumanth looking for?' },
+];
 
-  const res = await fetch('/api/chat', {
+async function callChatAPI(messages) {
+  const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ messages }),
   });
+  if (!response.ok) throw new Error(`Chat request failed with status ${response.status}`);
 
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.error || `Server error: HTTP ${res.status}`);
-  }
+  const { reply } = await response.json();
+  if (typeof reply !== 'string' || !reply.trim()) throw new Error('Chat response was empty');
+  return reply;
+}
 
-  const data = await res.json();
-
-  if (data.debugInfo) {
-    console.group('%c🔍 [AI RAG Execution Pipeline Debug Info]', 'color: #10b981; font-weight: bold; font-size: 13px;');
-    console.log('1. 📥 User Message:', data.debugInfo.userQuery);
-    console.log(`2. 🔤 Vector Embedding (Jina AI jina-embeddings-v3): ${data.debugInfo.embeddingDimensions} float dimensions`);
-    console.log('   📐 Embedding Sample Vector:', data.debugInfo.embeddingSnippet);
-    console.log(`3. 🗄️ Supabase Vector Database Search (pgvector match_resume_chunks): Found ${data.debugInfo.retrievedChunksCount} matching chunks`);
-    if (data.debugInfo.retrievedChunks?.length) {
-      console.table(data.debugInfo.retrievedChunks);
-    }
-    console.log('4. 🤖 Groq LLM Generated Answer:', data.reply);
-    console.groupEnd();
-  }
-
-  return data.reply ?? "I couldn't generate a response. Please try again.";
-};
-
-
-// ─── Typing indicator ─────────────────────────────────────────────────────
-const TypingDots = () => (
-  <div className="chatbot-typing">
-    <span /><span /><span />
-  </div>
-);
-
-// ─── Link parser utility ──────────────────────────────────────────────────
-const renderMessageContent = (text) => {
-  if (!text) return null;
-
-  // Matches either [label](url) OR a standalone url
-  const regex = /(\[[\w\s\d.-]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s)]+)/g;
-  const parts = text.split(regex);
-
-  return parts.map((part, index) => {
-    // 1. Check if it's a markdown link [Label](url)
-    const mdMatch = part.match(/^\[([\w\s\d.-]+)\]\((https?:\/\/[^\s)]+)\)$/);
-    if (mdMatch) {
-      return (
-        <a key={index} href={mdMatch[2]} target="_blank" rel="noopener noreferrer" className="chatbot-link">
-          {mdMatch[1]}
-        </a>
-      );
-    }
-
-    // 2. Check if it's a raw URL
-    const urlMatch = part.match(/^https?:\/\/[^\s)]+$/);
-    if (urlMatch) {
-      let url = part;
-      let trailing = '';
-      const lastChar = url.slice(-1);
-      if (['.', ',', ';', '!', '?'].includes(lastChar)) {
-        url = url.slice(0, -1);
-        trailing = lastChar;
-      }
-      return (
-        <span key={index}>
-          <a href={url} target="_blank" rel="noopener noreferrer" className="chatbot-link">
-            {url}
-          </a>
-          {trailing}
-        </span>
-      );
-    }
-
-    // 3. Otherwise, render as plain text
-    return part;
-  });
-};
-
-// ─── Message bubble ───────────────────────────────────────────────────────
-const MessageBubble = ({ msg }) => {
-  const isUser = msg.role === 'user';
-  return (
-    <div className={`chatbot-msg-row ${isUser ? 'chatbot-msg-row--user' : 'chatbot-msg-row--ai'}`}>
-      {!isUser && (
-        <div className="chatbot-avatar">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
-          </svg>
-        </div>
-      )}
-      <div className={`chatbot-bubble ${isUser ? 'chatbot-bubble--user' : 'chatbot-bubble--ai'}`}>
-        {renderMessageContent(msg.content)}
-      </div>
-    </div>
-  );
-};
-
-// ─── Suggestion chips ─────────────────────────────────────────────────────
-const SUGGESTIONS = [
-  "What are Sumanth's core skills?",
-  "Tell me about Sumanth's projects",
-  "Is Sumanth available for internships?",
-  "Tell me about Sumanth's background",
-];
-
-// ─── Main ChatBot component ───────────────────────────────────────────────
 const ChatBot = () => {
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState([
-    {
-      role: 'assistant',
-      content: `Welcome. I am Sumanth's AI Assistant. How may I assist you in reviewing his skills, projects, or professional background?`,
-    },
-  ]);
+  const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(true);
-  const messagesEndRef = useRef(null);
+  const [hasError, setHasError] = useState(false);
+  const messagesRef = useRef(null);
   const inputRef = useRef(null);
+  const triggerRef = useRef(null);
+  const closeRef = useRef(null);
+  const chatRef = useRef(null);
+  const panelRef = useRef(null);
 
-  // Auto-scroll to bottom
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading]);
+    const footer = document.getElementById('site-footer');
+    const viewport = window.visualViewport;
+    const updatePosition = () => {
+      const visibleBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+      const viewportOffset = Math.max(0, window.innerHeight - visibleBottom);
+      const footerOffset = footer ? Math.max(0, visibleBottom - footer.getBoundingClientRect().top) : 0;
+      const style = chatRef.current?.style;
+      style?.setProperty('--chat-viewport-offset', `${viewportOffset}px`);
+      style?.setProperty('--chat-viewport-height', `${viewport?.height ?? window.innerHeight}px`);
+      style?.setProperty('--chat-footer-offset', `${footerOffset}px`);
+    };
 
-  // Focus input when opened
+    updatePosition();
+    window.addEventListener('scroll', updatePosition, { passive: true });
+    window.addEventListener('resize', updatePosition);
+    viewport?.addEventListener('resize', updatePosition);
+    viewport?.addEventListener('scroll', updatePosition);
+    const observer = footer ? new ResizeObserver(updatePosition) : null;
+    if (footer) observer?.observe(footer);
+    return () => {
+      window.removeEventListener('scroll', updatePosition);
+      window.removeEventListener('resize', updatePosition);
+      viewport?.removeEventListener('resize', updatePosition);
+      viewport?.removeEventListener('scroll', updatePosition);
+      observer?.disconnect();
+    };
+  }, []);
+
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 300);
-    }
+    const panel = panelRef.current;
+    const mobile = window.matchMedia('(max-width: 720px)');
+    const updatePresentation = () => {
+      if (!isOpen) {
+        if (panel.open) {
+          panel.close();
+          triggerRef.current?.focus({ preventScroll: true });
+        }
+        return;
+      }
+
+      if (panel.open && panel.matches(':modal') === mobile.matches) return;
+      if (panel.open) panel.close();
+      if (mobile.matches) panel.showModal();
+      else panel.show();
+      const focusTarget = closeRef.current;
+      focusTarget?.focus({ preventScroll: true });
+    };
+
+    updatePresentation();
+    mobile.addEventListener('change', updatePresentation);
+    return () => mobile.removeEventListener('change', updatePresentation);
   }, [isOpen]);
 
-  const sendMessage = async (text) => {
-    const userText = (text || input).trim();
-    if (!userText || isLoading) return;
+  useEffect(() => {
+    const container = messagesRef.current;
+    if (isOpen && container && messages.length) container.scrollTop = container.scrollHeight;
+  }, [messages, isLoading, isOpen]);
 
-    setShowSuggestions(false);
-    setInput('');
+  const closeChat = () => setIsOpen(false);
 
-    const userMsg = { role: 'user', content: userText };
-    const updatedMessages = [...messages, userMsg];
-    setMessages(updatedMessages);
+  const requestReply = async (conversation) => {
+    if (isLoading) return;
+    setHasError(false);
     setIsLoading(true);
-
     try {
-      // Only pass user/assistant messages to API (skip system)
-      const apiMessages = updatedMessages.filter(m => m.role !== 'system');
-      const reply = await callChatAPI(apiMessages);
-      setMessages(prev => [...prev, { role: 'assistant', content: reply }]);
-    } catch (err) {
-      console.error('ChatBot error:', err);
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: `❌ Error: ${err?.message || 'Something went wrong. Please try again.'}`,
-      }]);
+      const reply = await callChatAPI(conversation);
+      setMessages(previous => [...previous, { role: 'assistant', content: reply }]);
+    } catch {
+      setHasError(true);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      sendMessage();
-    }
+  const sendMessage = (text) => {
+    const content = text.trim();
+    if (!content || isLoading) return;
+
+    const conversation = [...messages, { role: 'user', content }];
+    setInput('');
+    setMessages(conversation);
+    requestReply(conversation);
+  };
+
+  const resetChat = () => {
+    setMessages([]);
+    setInput('');
+    setHasError(false);
+    inputRef.current?.focus();
   };
 
   return (
-    <>
-      {/* Chat Panel */}
-      <div className={`chatbot-panel ${isOpen ? 'chatbot-panel--open' : ''}`} aria-live="polite">
-        {/* Header */}
-        <div className="chatbot-header">
-          <div className="chatbot-header-info">
-            <div className="chatbot-header-avatar">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="3" y="11" width="18" height="11" rx="2"/>
-                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                <circle cx="12" cy="16" r="1" fill="currentColor"/>
-              </svg>
-            </div>
-            <div>
-              <p className="chatbot-header-name">Sumanth's Assistant</p>
-              <p className="chatbot-header-status">
-                <span className="chatbot-status-dot" /> Online
-              </p>
-            </div>
-          </div>
-          <button className="chatbot-close-btn" onClick={() => setIsOpen(false)} aria-label="Close chat">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
-        </div>
-
-        {/* Messages */}
-        <div className="chatbot-messages">
-          {messages.map((msg, i) => (
-            <MessageBubble key={i} msg={msg} />
-          ))}
-          {isLoading && (
-            <div className="chatbot-msg-row chatbot-msg-row--ai">
-              <div className="chatbot-avatar">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
-                </svg>
-              </div>
-              <div className="chatbot-bubble chatbot-bubble--ai">
-                <TypingDots />
-              </div>
-            </div>
-          )}
-
-          {/* Suggestion chips */}
-          {showSuggestions && messages.length === 1 && (
-            <div className="chatbot-suggestions">
-              {SUGGESTIONS.map((s) => (
-                <button key={s} className="chatbot-chip" onClick={() => sendMessage(s)}>
-                  {s}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div ref={messagesEndRef} />
-        </div>
-
-        {/* Input */}
-        <div className="chatbot-input-area">
-          <input
-            ref={inputRef}
-            className="chatbot-input"
-            type="text"
-            placeholder="Ask me anything..."
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={isLoading}
-            maxLength={500}
-            aria-label="Chat input"
-          />
-          <button
-            className="chatbot-send-btn"
-            onClick={() => sendMessage()}
-            disabled={!input.trim() || isLoading}
-            aria-label="Send message"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="22" y1="2" x2="11" y2="13"/>
-              <polygon points="22 2 15 22 11 13 2 9 22 2"/>
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      {/* Floating Trigger Button */}
-      <button
-        id="chatbot-trigger"
-        className={`chatbot-trigger ${isOpen ? 'chatbot-trigger--open' : ''}`}
-        onClick={() => setIsOpen(prev => !prev)}
-        aria-label="Toggle AI chat assistant"
-        title="Chat with AI Assistant"
+    <div className={isOpen ? 'chatbot chatbot--open' : 'chatbot'} ref={chatRef}>
+      <dialog
+        ref={panelRef}
+        id="chatbot-panel"
+        className="chatbot-panel"
+        aria-labelledby="chatbot-title"
+        onCancel={event => {
+          event.preventDefault();
+          closeChat();
+        }}
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            closeChat();
+          }
+        }}
+        onClick={event => {
+          if (event.target === event.currentTarget && event.currentTarget.matches(':modal')) closeChat();
+        }}
       >
-        {isOpen ? (
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-        ) : (
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-            <circle cx="9" cy="10" r="1" fill="currentColor"/>
-            <circle cx="12" cy="10" r="1" fill="currentColor"/>
-            <circle cx="15" cy="10" r="1" fill="currentColor"/>
-          </svg>
-        )}
-        {!isOpen && <span className="chatbot-trigger-pulse" />}
+        <header className="chatbot-header">
+          <div className="chatbot-heading">
+            <h2 id="chatbot-title">Portfolio assistant</h2>
+            <p>Projects, skills, and availability</p>
+          </div>
+          <button type="button" ref={closeRef} className="chatbot-icon-button" onClick={closeChat} aria-label="Close chat">
+            <X size={20} aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="chatbot-messages" ref={messagesRef}>
+          {messages.length === 0 ? (
+            <div>
+              <p className="chatbot-intro">What would you like to explore?</p>
+              <div className="chatbot-suggestions">
+                {suggestions.map(({ title, prompt }) => (
+                  <button key={title} type="button" onClick={() => sendMessage(prompt)}>
+                    {title} <ArrowRight size={16} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="chatbot-conversation" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions">
+              {messages.map(({ role, content }, index) => (
+                <div key={index} className={`chatbot-message chatbot-message--${role}`}>
+                  <span className="chatbot-speaker">{role === 'user' ? 'You' : 'Assistant'}</span>
+                  <div className="chatbot-bubble">
+                    {role === 'assistant' ? <ChatMessage content={content} /> : content}
+                  </div>
+                </div>
+              ))}
+              {isLoading && <p className="chatbot-pending" role="status">Looking up an answer…</p>}
+              {hasError && (
+                <div className="chatbot-error">
+                  <p role="status">The assistant couldn’t respond. Please try again.</p>
+                  <button type="button" onClick={() => requestReply(messages)}>Try again</button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <footer className="chatbot-footer">
+          <form className="chatbot-input-area" onSubmit={event => {
+            event.preventDefault();
+            sendMessage(input);
+          }}>
+            <input
+              ref={inputRef}
+              type="text"
+              placeholder="Ask a question…"
+              value={input}
+              onChange={event => setInput(event.target.value)}
+              maxLength={500}
+              aria-label="Your question"
+              autoComplete="off"
+            />
+            <button type="submit" className="chatbot-send" disabled={!input.trim() || isLoading} aria-label="Send message">
+              <ArrowRight size={19} aria-hidden="true" />
+            </button>
+          </form>
+          <div className="chatbot-footer-meta">
+            <span>AI-generated answers may be imperfect.</span>
+            {messages.length > 0 && (
+              <button type="button" onClick={resetChat} disabled={isLoading}>
+                <RotateCcw size={13} aria-hidden="true" /> New chat
+              </button>
+            )}
+          </div>
+        </footer>
+      </dialog>
+
+      <button
+        type="button"
+        ref={triggerRef}
+        id="chatbot-trigger"
+        className="chatbot-trigger"
+        onClick={() => setIsOpen(true)}
+        aria-label="Ask about my work"
+        aria-expanded={isOpen}
+        aria-controls="chatbot-panel"
+      >
+        <MessageCircle size={19} aria-hidden="true" />
+        <span className="chatbot-trigger-label">Ask about my work</span>
       </button>
-    </>
+    </div>
   );
 };
 
 export default ChatBot;
-

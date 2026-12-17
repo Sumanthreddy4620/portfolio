@@ -1,22 +1,15 @@
-# 🚀 Sumanth Reddy Kasireddy — 3D Interactive Portfolio & RAG AI Assistant
+# Sumanth Reddy Kasireddy — Engineering Portfolio
 
-An interactive, high-performance 3D developer portfolio and RAG-powered AI assistant application built by **Sumanth Reddy Kasireddy**. 
-
-This web application combines modern 3D graphics, fluid scroll animations, micro-interactions, and a custom vector-search AI chatbot to showcase full-stack projects, technical skills, and professional experience.
+A developer portfolio with project evidence, technical skills, and a portfolio assistant.
 
 ---
 
 ## ✨ Features
 
-- 🎨 **3D Visual Experience**: Immersive 3D scenes and canvas particle effects powered by Three.js and `@react-three/fiber`.
-- 🤖 **RAG AI Assistant (ChatBot)**:
-  - Context-aware chatbot trained on resume and profile data.
-  - **Embedding Engine**: Jina AI (`jina-embeddings-v3`, 1024-dimensional vectors).
-  - **Vector Database**: Supabase PostgreSQL with `pgvector` extension.
-  - **LLM Inference**: Groq API for rapid streaming response generation.
-- ⚡ **Fluid Animations & Micro-Interactions**: Smooth scrolling using **Lenis**, complex scroll triggers with **GSAP**, and interactive motion elements powered by **Framer Motion**.
-- 💼 **Project & Work Showcase**: Interactive gallery of full-stack projects with live demo links, repository links, and tech stack tags.
-- 📬 **Interactive Contact System**: Integrated contact form with EmailJS and serverless API fallback.
+- **Portfolio assistant**: Groq answers questions using the project and profile content in the repository.
+- **Hero greeting**: Staggered CSS entrance with support for reduced motion.
+- **Projects**: A visible list of projects, led by RouteProof and its benchmark chart.
+- **Contact**: Footer links for email, GitHub, LinkedIn, and the résumé PDF.
 - 📊 **Analytics & Insights**: Integrated with Vercel Analytics and Speed Insights for real-time performance optimization.
 
 ---
@@ -25,16 +18,12 @@ This web application combines modern 3D graphics, fluid scroll animations, micro
 
 ### **Frontend & UI**
 - **Core Framework**: [React 19](https://react.dev/), [Vite](https://vitejs.dev/)
-- **Styling & Fonts**: Tailwind CSS v4, `@fontsource-variable/geist`, Lucide Icons, Shadcn UI / Base UI
-- **3D & Graphics**: Three.js, React Three Fiber (`@react-three/fiber`), Drei (`@react-three/drei`), OGL
-- **Animation**: GSAP (ScrollTrigger, SplitText), Framer Motion, Lenis Smooth Scroll
+- **Styling**: CSS, Tailwind utilities, system fonts, and Lucide icons
 
 ### **Backend & AI Pipeline**
 - **Serverless API**: Vercel Serverless Functions (`/api/chat`, `/api/contact`)
-- **Vector Search & Storage**: Supabase (PostgreSQL with `pgvector`)
-- **Embeddings Model**: Jina AI (`jina-embeddings-v3`)
-- **LLM**: Groq LLaMA models (`@google/generative-ai` fallback)
-- **Communication**: EmailJS Browser Integration
+- **Contact storage**: Supabase (PostgreSQL) for the contact API.
+- **LLM**: Groq API
 
 ---
 
@@ -43,27 +32,22 @@ This web application combines modern 3D graphics, fluid scroll animations, micro
 ```text
 portfolio/
 ├── api/                      # Vercel Serverless Functions
-│   ├── chat.js               # RAG AI Chatbot Endpoint (Jina + Supabase + Groq)
+│   ├── chat.js               # Portfolio assistant endpoint (Groq)
 │   └── contact.js            # Contact Form Endpoint
-├── public/                   # Static assets, 3D models (.gltf/.glb), textures
-├── scripts/
-│   └── seed-embeddings.mjs   # Utility script to vectorize & seed resume data into Supabase
+├── public/                   # Static assets and resume PDF
 ├── src/
 │   ├── components/           # Reusable UI & 3D Components
 │   │   ├── ChatBot.jsx       # Interactive AI ChatBot Widget
-│   │   ├── KeyBoard.jsx      # Interactive 3D Keyboard Scene
 │   │   └── ui/               # Tailored UI primitives
 │   ├── constants/            # Resume data, portfolio projects, and configuration
-│   │   ├── index.js          # Navigation links, project list, tech stack details
-│   │   └── resumeData.js     # Structured resume content for RAG embedding
+│   │   ├── index.js          # Navigation links and project data
+│   │   └── resumeData.js     # Structured profile content for the assistant
 │   ├── sections/             # Main page sections
 │   │   ├── Navbar.jsx        # Navigation header
-│   │   ├── Hero.jsx          # Hero section with 3D canvas
-│   │   ├── About.jsx         # Background, bio, and skills grid
+│   │   ├── Hero.jsx          # Animated hero introduction
+│   │   ├── About.jsx         # Background and skills
 │   │   ├── Work.jsx          # Featured projects showcase
-│   │   ├── Contact.jsx       # Contact form section
-│   │   ├── Footer.jsx        # Footer & social links
-│   │   └── Particles.jsx     # Background particle visualizer
+│   │   └── Footer.jsx        # Contact and résumé links
 │   ├── App.jsx               # Main Application Component
 │   ├── index.css             # Design tokens & global tailwind styles
 │   └── main.jsx              # Application entry point
@@ -96,25 +80,17 @@ npm install
 Create a `.env` file in the `portfolio` root folder and populate the following keys:
 
 ```env
-# AI Assistant & RAG Configuration
+# Portfolio assistant
 GROQ_API_KEY=your_groq_api_key
-VITE_GROQ_API_KEY=your_groq_api_key
 
-# Supabase Vector Database
+# Contact API only
 SUPABASE_URL=https://your-supabase-project.supabase.co
 SUPABASE_SERVICE_KEY=your_supabase_service_role_key
-
-# Jina AI Embeddings
-JINA_API_KEY=your_jina_api_key
 ```
 
-### **4. (Optional) Seed AI Embeddings**
-To generate and store vector embeddings for the AI Assistant into Supabase:
-```bash
-node scripts/seed-embeddings.mjs
-```
+The assistant reads `src/constants/resumeData.js` and `src/constants/index.js` on the server. Update those files to change its context.
 
-### **5. Run Development Server**
+### **4. Run Development Server**
 ```bash
 npm run dev
 ```
@@ -132,13 +108,15 @@ In the `portfolio` directory, you can run:
 | `npm run build` | Bundles the application for production deployment. |
 | `npm run preview` | Previews the production build locally. |
 | `npm run lint` | Runs ESLint to check for code quality and formatting issues. |
-| `node scripts/seed-embeddings.mjs` | Seeds resume embeddings into Supabase vector database. |
+| `node --test chat.test.mjs` | Checks chat formatting and the Groq request with a mocked response. |
+
+Vercel lets browsers cache the content-hashed bundles in `/build-assets/` for one year. The HTML can revalidate on reload so visitors pick up new deployments. Vite's local development server uses its own cache rules for live edits.
 
 ---
 
 ## 📬 Contact & Connect
 
-**Sumanth Reddy Kasireddy**  
+**Sumanth Reddy Kasireddy**
 - **Portfolio**: [sumanthreddykasireddy.vercel.app](https://sumanthreddykasireddy.vercel.app)
 - **LinkedIn**: [linkedin.com/in/sumanthreddykasireddy](https://www.linkedin.com/in/sumanthreddykasireddy/)
 - **GitHub**: [@Sumanthreddy4620](https://github.com/Sumanthreddy4620)

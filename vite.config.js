@@ -60,6 +60,9 @@ function apiDevPlugin() {
 }
 
 export default defineConfig({
+  build: {
+    assetsDir: 'build-assets',
+  },
   plugins: [
     react(),
     apiDevPlugin(),
