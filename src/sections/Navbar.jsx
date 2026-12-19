@@ -1,47 +1,41 @@
-import React, {useState} from 'react'
-import {navLinks} from "../constants/index.js";
-
-const NavItems = ({ onSelect }) => {
-    return (
-        <ul className="nav-ul">
-            {navLinks.map(({id, href, name}) => (
-                <li key={id} className="nav-li">
-                    <a href={href} className="nav-li_a" onClick={onSelect}>
-                        {name}
-                    </a>
-                </li>
-            ))}
-        </ul>
-    )
-}
+import { useRef, useState } from 'react';
+import { Menu, X } from 'lucide-react';
+import { navLinks } from '../constants/index.js';
 
 const Navbar = () => {
     const [isOpen, setIsOpen] = useState(false);
-    const handleSelect = () => setIsOpen(false);
+    const toggleRef = useRef(null);
+    const closeMenu = () => setIsOpen(false);
 
     return (
-        <header className="fixed top-0 left-0 right-0 z-50 bg-black/90">
-            <div className="max-w-7xl mx-auto">
-                <div className="flex justify-between items-center py-5 mx-auto c-space">
-                    <a href="/" className="text-neutral-400 font-bold text-xl hover:text-white transition-colors">
-                        Sumanth
-                    </a>
-
-                    <button onClick={() => setIsOpen((prev) => !prev)} className="text-neutral-400 hover:text-white focus:outline-none sm:hidden flex" aria-label="Toggle menu">
-                        <img src={isOpen ? "assets/close.svg" : "assets/menu.svg"} alt="toggle" className="h-6 w-6" />
-                    </button>
-                    <nav className="sm:flex hidden">
-                        <NavItems />
-                    </nav>
-                </div>
-            </div>
-            <div className={`nav-sidebar ${isOpen ? 'max-h-screen' :'max-h-0'}`}>
-                <nav className="p-5">
-                    <NavItems onSelect={handleSelect} />
+        <header className="site-header" id="home" onKeyDown={event => {
+            if (isOpen && event.key === 'Escape') {
+                closeMenu();
+                toggleRef.current?.focus();
+            }
+        }}>
+            <a href="#main-content" className="skip-link" onClick={closeMenu}>Skip to content</a>
+            <div className="site-shell site-header-inner">
+                <a href="#home" className="site-name" onClick={closeMenu}>Sumanth Reddy Kasireddy</a>
+                <button
+                    ref={toggleRef}
+                    className="site-menu-toggle"
+                    type="button"
+                    aria-label={isOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                    aria-expanded={isOpen}
+                    aria-controls="site-nav"
+                    onClick={() => setIsOpen(open => !open)}
+                >
+                    {isOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
+                </button>
+                <nav id="site-nav" className={isOpen ? 'site-nav site-nav--open' : 'site-nav'} aria-label="Main navigation">
+                    {navLinks.map(({ href, name }) => (
+                        <a key={href} href={href} onClick={closeMenu}>{name}</a>
+                    ))}
                 </nav>
             </div>
         </header>
-    )
-}
-export default Navbar
+    );
+};
 
+export default Navbar;
