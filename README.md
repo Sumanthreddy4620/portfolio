@@ -120,7 +120,7 @@ Vercel lets browsers cache the content-hashed bundles in `/build-assets/` for on
 - **Portfolio**: [sumanthreddykasireddy.vercel.app](https://sumanthreddykasireddy.vercel.app)
 - **LinkedIn**: [linkedin.com/in/sumanthreddykasireddy](https://www.linkedin.com/in/sumanthreddykasireddy/)
 - **GitHub**: [@Sumanthreddy4620](https://github.com/Sumanthreddy4620)
-- **Email**: [k.sumanthreddy4620@gmail.com](mailto:k.sumanthreddy4620@gmail.com)
+- **Email**: [sumanthreddykasireddy6@gmail.com](mailto:sumanthreddykasireddy6@gmail.com)
 
 ---
 
